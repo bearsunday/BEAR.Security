@@ -28,6 +28,7 @@ use function substr_count;
 use function trim;
 
 use const PREG_BACKTRACK_LIMIT_ERROR;
+use const PREG_INTERNAL_ERROR;
 use const PREG_OFFSET_CAPTURE;
 
 /**
@@ -35,7 +36,7 @@ use const PREG_OFFSET_CAPTURE;
  */
 abstract class AbstractDetector implements DetectorInterface
 {
-    /** Some built-in patterns exhaust PHP's default limit on files of about 55KB and more */
+    /** Some built-in patterns exhaust PHP's default limit on large real-world files */
     private const LARGE_FILE_BACKTRACK_LIMIT = 10_000_000;
 
     /** @var array<string, array{pattern: string, severity: string, description: string, recommendation: string}> */
@@ -103,7 +104,9 @@ abstract class AbstractDetector implements DetectorInterface
         }
 
         if ($result === false) {
-            throw new RuntimeException(sprintf('Pattern %s failed: %s', $pattern, error_get_last()['message'] ?? preg_last_error_msg()));
+            // A pattern that does not compile reports why only through the PHP warning
+            $reason = preg_last_error() === PREG_INTERNAL_ERROR ? (error_get_last()['message'] ?? preg_last_error_msg()) : preg_last_error_msg();
+            throw new RuntimeException(sprintf('Pattern %s failed: %s', $pattern, $reason));
         }
 
         if ($result === 0) {

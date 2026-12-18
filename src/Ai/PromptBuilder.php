@@ -151,7 +151,7 @@ PROMPT;
      *
      * Each severity is returned as a VulnerabilityInterface::SEVERITY_* value.
      *
-     * @return array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, detection?: string, description: string, code?: string}>}
+     * @return array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, description: string, code?: string}>}
      *
      * @throws RuntimeException When the response is not the requested JSON, or reports vulnerabilities but lists none.
      */
@@ -185,7 +185,7 @@ PROMPT;
             throw new RuntimeException(sprintf('AI response reports %s vulnerabilities but lists none', $reported));
         }
 
-        /** @var array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, detection?: string, description: string, code?: string}>} $data */
+        /** @var array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, description: string, code?: string}>} $data */
         return $data;
     }
 
