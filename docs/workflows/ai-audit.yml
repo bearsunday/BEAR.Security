@@ -30,6 +30,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          rm -f ai-audit.sarif ai-audit-tokens.txt
           vendor/bin/bear-security-audit src \
             --format=sarif \
             --output=ai-audit.sarif

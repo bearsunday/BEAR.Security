@@ -259,7 +259,7 @@ class ScannerTest extends TestCase
 
     public function testInvalidExcludePatternIsAnError(): void
     {
-        $this->scanner->setExcludePatterns(['vendor']);
+        $this->scanner->setExcludePatterns(['#/Fake/#', 'vendor']);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Invalid exclude pattern');
