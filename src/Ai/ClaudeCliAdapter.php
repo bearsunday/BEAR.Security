@@ -6,22 +6,19 @@ namespace BEAR\Security\Ai;
 
 use RuntimeException;
 
-use function escapeshellarg;
+use function fclose;
 use function file_exists;
-use function file_get_contents;
-use function file_put_contents;
+use function fwrite;
+use function getenv;
+use function is_resource;
 use function is_string;
-use function json_decode;
 use function proc_close;
 use function proc_open;
+use function rewind;
 use function shell_exec;
 use function stream_get_contents;
-use function sys_get_temp_dir;
-use function tempnam;
+use function tmpfile;
 use function trim;
-use function unlink;
-
-use const JSON_THROW_ON_ERROR;
 
 /**
  * Claude CLI adapter for Max plan users
@@ -60,56 +57,46 @@ final class ClaudeCliAdapter
      */
     public function send(string $prompt): string
     {
-        // Write prompt to temp file to avoid shell escaping issues
-        $tempFile = tempnam(sys_get_temp_dir(), 'claude_prompt_');
-        if ($tempFile === false) {
+        // stdin and stderr are files: only stdout is read while the CLI runs, so no pipe can fill and block it
+        $stdin = tmpfile();
+        $stderr = tmpfile();
+        if ($stdin === false || $stderr === false) {
             throw new RuntimeException('Failed to create temp file for prompt');
         }
 
-        try {
-            file_put_contents($tempFile, $prompt);
+        fwrite($stdin, $prompt);
+        rewind($stdin);
 
-            $command = $this->claudePath . ' --print --dangerously-skip-permissions < ' . escapeshellarg($tempFile) . ' 2>&1';
+        // The prompt carries the audited source, so the CLI gets no tools and no MCP servers
+        $process = proc_open(
+            [$this->claudePath, '--print', '--tools', '', '--strict-mcp-config'],
+            [0 => $stdin, 1 => ['pipe', 'w'], 2 => $stderr],
+            $pipes,
+        );
 
-            $descriptorspec = [
-                0 => ['pipe', 'r'],
-                1 => ['pipe', 'w'],
-                2 => ['pipe', 'w'],
-            ];
-
-            $process = proc_open($command, $descriptorspec, $pipes, null, null, ['bypass_shell' => false]);
-
-            if (! is_resource($process)) {
-                throw new RuntimeException('Failed to start Claude CLI process');
-            }
-
-            // Close stdin
-            fclose($pipes[0]);
-
-            // Read stdout
-            $stdout = stream_get_contents($pipes[1]);
-            fclose($pipes[1]);
-
-            // Read stderr
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[2]);
-
-            $exitCode = proc_close($process);
-
-            if ($exitCode !== 0) {
-                throw new RuntimeException('Claude CLI failed: ' . ($stderr ?: 'Unknown error'));
-            }
-
-            if (! is_string($stdout) || $stdout === '') {
-                throw new RuntimeException('Empty response from Claude CLI');
-            }
-
-            return $stdout;
-        } finally {
-            if (file_exists($tempFile)) {
-                unlink($tempFile);
-            }
+        if (! is_resource($process)) {
+            throw new RuntimeException('Failed to start Claude CLI process');
         }
+
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $exitCode = proc_close($process);
+
+        if ($exitCode !== 0) {
+            rewind($stderr);
+            $error = trim((string) stream_get_contents($stderr));
+            if ($error === '') {
+                $error = trim((string) $stdout);
+            }
+
+            throw new RuntimeException('Claude CLI failed: ' . ($error !== '' ? $error : "exit code {$exitCode}"));
+        }
+
+        if (! is_string($stdout) || $stdout === '') {
+            throw new RuntimeException('Empty response from Claude CLI');
+        }
+
+        return $stdout;
     }
 
     private function findClaudeCli(): string

@@ -27,12 +27,11 @@ use const PHP_EOL;
 final class SecurityChecklistReport
 {
     /** @var array<string, array{name: string, cwe: string[], status: string, findings: list<string>}> */
-    private array $checklist;
+    private array $checklist = [];
     private TemplateRenderer $renderer;
 
     public function __construct(?TemplateRenderer $renderer = null)
     {
-        $this->checklist = $this->initializeChecklist();
         $this->renderer = $renderer ?? new TemplateRenderer();
     }
 
@@ -43,6 +42,7 @@ final class SecurityChecklistReport
      */
     public function generate(ScanResult $result, string $format = 'text'): string
     {
+        $this->checklist = $this->initializeChecklist();
         $this->analyzeVulnerabilities($result);
 
         return match ($format) {

@@ -6,6 +6,7 @@ namespace BEAR\Security\Detector;
 
 use BEAR\Security\DetectorInterface;
 use BEAR\Security\Vulnerability;
+use RuntimeException;
 
 use function array_slice;
 use function count;
@@ -13,8 +14,10 @@ use function explode;
 use function implode;
 use function max;
 use function min;
+use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
+use function sprintf;
 use function substr;
 use function substr_count;
 use function trim;
@@ -72,9 +75,13 @@ abstract class AbstractDetector implements DetectorInterface
     protected function findMatches(string $content, string $pattern, array $lines): array
     {
         $matches = [];
-        $result = preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
+        $result = @preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
 
-        if ($result === false || $result === 0) {
+        if ($result === false) {
+            throw new RuntimeException(sprintf('Pattern %s failed: %s', $pattern, preg_last_error_msg()));
+        }
+
+        if ($result === 0) {
             return [];
         }
 

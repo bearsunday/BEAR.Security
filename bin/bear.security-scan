@@ -28,21 +28,31 @@ use BEAR\Security\Output\ConsoleOutput;
 use BEAR\Security\Output\JsonOutput;
 use BEAR\Security\Output\SarifOutput;
 use BEAR\Security\Report\SecurityChecklistReport;
+use RuntimeException;
 
 use function array_shift;
 use function count;
 use function dirname;
+use function explode;
 use function file_exists;
 use function file_put_contents;
 use function fwrite;
+use function implode;
 use function in_array;
+use function ini_set;
 use function is_dir;
 use function realpath;
+use function str_contains;
 use function str_starts_with;
 
 use const PHP_EOL;
 use const STDERR;
 use const STDOUT;
+
+const FORMATS = ['console', 'json', 'sarif', 'checklist', 'checklist-json', 'checklist-html'];
+
+// PHP diagnostics must not end up inside a JSON/SARIF report on stdout
+ini_set('display_errors', 'stderr');
 
 // Find autoloader
 $autoloadPaths = [
@@ -88,26 +98,27 @@ function parseArgs(array $args): array
     array_shift($args);
 
     while (count($args) > 0) {
-        $arg = array_shift($args);
+        $raw = array_shift($args);
+        $arg = $raw;
+        $inline = null;
+        if (str_starts_with($raw, '--') && str_contains($raw, '=')) {
+            [$arg, $inline] = explode('=', $raw, 2);
+        }
 
         switch ($arg) {
             case '-f':
             case '--format':
-                $options['format'] = array_shift($args) ?? 'console';
+                $options['format'] = optionValue($arg, $inline, $args);
                 break;
 
             case '-e':
             case '--exclude':
-                $pattern = array_shift($args);
-                if ($pattern !== null) {
-                    $options['exclude'][] = $pattern;
-                }
-
+                $options['exclude'][] = optionValue($arg, $inline, $args);
                 break;
 
             case '-o':
             case '--output':
-                $options['output'] = array_shift($args);
+                $options['output'] = optionValue($arg, $inline, $args);
                 break;
 
             case '-q':
@@ -125,7 +136,9 @@ function parseArgs(array $args): array
                 break;
 
             default:
-                if ($arg[0] !== '-' && $options['directory'] === null) {
+                if (str_starts_with($arg, '-')) {
+                    fwrite(STDERR, "Warning: Unknown option ignored: {$raw}\n");
+                } elseif ($options['directory'] === null) {
                     $options['directory'] = $arg;
                 }
 
@@ -134,6 +147,21 @@ function parseArgs(array $args): array
     }
 
     return $options;
+}
+
+/**
+ * @param string|null $inline Value given as --option=value
+ * @param string[]    $args   Remaining arguments; the value is taken from the front when not inline
+ */
+function optionValue(string $option, string|null $inline, array &$args): string
+{
+    $value = $inline ?? array_shift($args);
+    if ($value === null || $value === '') {
+        fwrite(STDERR, "Error: Option {$option} requires a value.\n");
+        exit(1);
+    }
+
+    return $value;
 }
 
 /**
@@ -193,6 +221,11 @@ if ($options['help']) {
     exit(0);
 }
 
+if (! in_array($options['format'], FORMATS, true)) {
+    fwrite(STDERR, "Error: Unknown format: {$options['format']} (expected one of: " . implode(', ', FORMATS) . ")\n");
+    exit(1);
+}
+
 if ($options['directory'] === null) {
     fwrite(STDERR, "Error: No directory specified.\n\n");
     showHelp();
@@ -222,7 +255,12 @@ if (! $options['quiet'] && $options['format'] === 'console') {
 }
 
 // Run scan
-$result = $scanner->scanDirectory($directory);
+try {
+    $result = $scanner->scanDirectory($directory);
+} catch (RuntimeException $e) {
+    fwrite(STDERR, "Error: {$e->getMessage()}\n");
+    exit(1);
+}
 
 // Format output
 if (str_starts_with($options['format'], 'checklist')) {

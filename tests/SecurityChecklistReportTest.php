@@ -77,6 +77,32 @@ class SecurityChecklistReportTest extends TestCase
         $this->assertSame('FAIL', $checklist['A03']['status']);
     }
 
+    public function testEachGenerateCallReportsOnlyTheGivenResult(): void
+    {
+        $withFinding = new ScanResult();
+        $withFinding->addVulnerability(new Vulnerability(
+            'SQL_INJECTION',
+            VulnerabilityInterface::SEVERITY_CRITICAL,
+            '/app/src/test.php',
+            10,
+            'SQL Injection detected',
+            '$query = "SELECT * FROM users WHERE id = " . $_GET["id"]',
+            'Use prepared statements',
+        ));
+        $report = new SecurityChecklistReport();
+
+        $report->generate($withFinding, 'text');
+        $second = json_decode($report->generate($withFinding, 'json'), true);
+        $clean = json_decode($report->generate(new ScanResult(), 'json'), true);
+
+        $this->assertIsArray($second);
+        $this->assertIsArray($clean);
+        $findings = $second['checklist']['A03']['findings'];
+        $this->assertIsArray($findings);
+        $this->assertCount(1, $findings);
+        $this->assertSame('PASS', $clean['checklist']['A03']['status']);
+    }
+
     public function testGenerateHtmlReport(): void
     {
         $result = new ScanResult();

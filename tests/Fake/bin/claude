@@ -1,0 +1,20 @@
+#!/bin/bash
+# Stand-in for the claude CLI: replies with FAKE_CLAUDE_STDOUT / FAKE_CLAUDE_STDERR / FAKE_CLAUDE_EXIT
+# and records its arguments and stdin in FAKE_CLAUDE_LOG.
+if [ "$1" = "--version" ]; then
+  echo "0.0.0 (fake)"
+  exit 0
+fi
+
+{
+  printf 'arg=%s\n' "$@"
+  printf 'stdin='
+  cat
+} > "${FAKE_CLAUDE_LOG:-/dev/null}"
+
+if [ -n "$FAKE_CLAUDE_STDERR" ]; then
+  echo "$FAKE_CLAUDE_STDERR" >&2
+fi
+
+printf '%s' "$FAKE_CLAUDE_STDOUT"
+exit "${FAKE_CLAUDE_EXIT:-0}"

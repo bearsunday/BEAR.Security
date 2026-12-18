@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BEAR\Security;
 
+use BEAR\Security\Detector\AbstractDetector;
 use BEAR\Security\Detector\CommandInjectionDetector;
 use BEAR\Security\Detector\DangerousFunctionDetector;
 use BEAR\Security\Detector\PathTraversalDetector;
@@ -13,6 +14,7 @@ use BEAR\Security\Detector\XssDetector;
 use BEAR\Security\Output\ConsoleOutput;
 use BEAR\Security\Output\JsonOutput;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 use function array_filter;
 use function array_map;
@@ -245,5 +247,43 @@ class ScannerTest extends TestCase
         $result = $this->scanner->scanDirectory(__DIR__ . '/Fake');
 
         $this->assertGreaterThan(0, $result->getFilesScanned());
+    }
+
+    public function testFileThatCannotBeReadIsAnError(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Failed to read file');
+
+        $this->scanner->scanFile(__DIR__ . '/Fake/Missing.php');
+    }
+
+    public function testInvalidExcludePatternIsAnError(): void
+    {
+        $this->scanner->setExcludePatterns(['vendor']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Invalid exclude pattern');
+
+        $this->scanner->scanDirectory(__DIR__ . '/Fake');
+    }
+
+    public function testDetectorPatternThatFailsIsAnErrorNamingTheFile(): void
+    {
+        $detector = new class extends AbstractDetector {
+            /** @var array<string, array{pattern: string, severity: string, description: string, recommendation: string}> */
+            protected array $patterns = [
+                'BROKEN' => ['pattern' => '/(unclosed/', 'severity' => 'high', 'description' => 'd', 'recommendation' => 'r'],
+            ];
+
+            public function getName(): string
+            {
+                return 'broken';
+            }
+        };
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('SafeCode.php');
+
+        (new Scanner([$detector]))->scanFile(__DIR__ . '/Fake/SafeCode.php');
     }
 }

@@ -18,6 +18,7 @@ use function getenv;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function sprintf;
 
 use const CURLINFO_HTTP_CODE;
 use const CURLOPT_CONNECTTIMEOUT;
@@ -169,8 +170,12 @@ final class ClaudeAuditor implements AuditorInterface
             throw new RuntimeException("API request failed with HTTP {$httpCode}: {$response}");
         }
 
-        /** @var array{content: array<array{text: string}>, usage: array{input_tokens: int, output_tokens: int}} $data */
+        /** @var array{content: array<array{text: string}>, stop_reason?: string|null, usage: array{input_tokens: int, output_tokens: int}} $data */
         $data = json_decode($response, true, 512, JSON_THROW_ON_ERROR);
+
+        if (($data['stop_reason'] ?? null) === 'max_tokens') {
+            throw new RuntimeException(sprintf('AI response was cut off at the %d-token output limit; audit a smaller directory', self::MAX_TOKENS));
+        }
 
         $inputTokens = $data['usage']['input_tokens'];
         $outputTokens = $data['usage']['output_tokens'];

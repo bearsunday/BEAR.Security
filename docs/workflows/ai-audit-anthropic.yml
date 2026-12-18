@@ -30,9 +30,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          vendor/bin/bear.security-audit src \
-            --provider=anthropic \
-            --model=claude-sonnet-4-20250514 \
+          vendor/bin/bear-security-audit src \
             --format=sarif \
             --output=ai-audit.sarif
 

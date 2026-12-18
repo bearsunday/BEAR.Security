@@ -159,16 +159,21 @@ final class Scanner
      */
     public function scanFile(string $filePath): array
     {
-        $content = file_get_contents($filePath);
+        $content = @file_get_contents($filePath);
 
         if ($content === false) {
-            return [];
+            throw new RuntimeException(sprintf('Failed to read file: %s', $filePath));
         }
 
         $vulnerabilities = [];
 
         foreach ($this->detectors as $detector) {
-            $found = $detector->scan($filePath, $content);
+            try {
+                $found = $detector->scan($filePath, $content);
+            } catch (RuntimeException $e) {
+                throw new RuntimeException(sprintf('Failed to scan %s: %s', $filePath, $e->getMessage()), 0, $e);
+            }
+
             foreach ($found as $vulnerability) {
                 $vulnerabilities[] = $vulnerability;
             }
@@ -190,7 +195,12 @@ final class Scanner
 
         // Check exclude patterns
         foreach ($this->excludePatterns as $pattern) {
-            if (preg_match($pattern, $filePath)) {
+            $excluded = @preg_match($pattern, $filePath);
+            if ($excluded === false) {
+                throw new RuntimeException(sprintf('Invalid exclude pattern (expected a delimited regex such as "#/vendor/#"): %s', $pattern));
+            }
+
+            if ($excluded === 1) {
                 return false;
             }
         }
