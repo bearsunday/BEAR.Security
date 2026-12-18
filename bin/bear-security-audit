@@ -9,21 +9,31 @@ use BEAR\Security\Ai\ClaudeAuditor;
 use BEAR\Security\Ai\ClaudeCliAdapter;
 use BEAR\Security\Output\JsonOutput;
 use BEAR\Security\Output\SarifOutput;
+use RuntimeException;
+use Throwable;
 
 use function array_shift;
 use function count;
 use function dirname;
+use function explode;
 use function file_exists;
 use function file_put_contents;
 use function fwrite;
 use function getenv;
 use function implode;
+use function in_array;
+use function ini_set;
 use function is_dir;
 use function is_string;
+use function str_contains;
 use function str_repeat;
 use function str_starts_with;
 
 use const STDERR;
+use const STDOUT;
+
+// PHP diagnostics must not end up inside a JSON/SARIF report on stdout
+ini_set('display_errors', 'stderr');
 
 // Find autoloader
 $autoloadPaths = [
@@ -56,11 +66,23 @@ $output = null;
 
 for ($i = 0; $i < count($args); $i++) {
     $arg = $args[$i];
+    $value = null;
+    if (str_starts_with($arg, '--') && str_contains($arg, '=')) {
+        [$arg, $value] = explode('=', $arg, 2);
+    }
 
-    if ($arg === '--format' && isset($args[$i + 1])) {
-        $format = $args[++$i];
-    } elseif ($arg === '--output' && isset($args[$i + 1])) {
-        $output = $args[++$i];
+    if ($arg === '--format' || $arg === '--output') {
+        $value ??= $args[++$i] ?? '';
+        if ($value === '' || ($args[$i] === $value && str_starts_with($value, '-'))) {
+            fwrite(STDERR, "Error: Option {$arg} requires a value\n");
+            exit(2);
+        }
+
+        if ($arg === '--format') {
+            $format = $value;
+        } else {
+            $output = $value;
+        }
     } elseif ($arg === '--help' || $arg === '-h') {
         echo <<<HELP
 BEAR.Security AI Auditor
@@ -88,9 +110,16 @@ Examples:
 
 HELP;
         exit(0);
-    } elseif ($path === null && !str_starts_with($arg, '-')) {
+    } elseif (str_starts_with($arg, '-')) {
+        fwrite(STDERR, "Warning: Unknown option ignored: {$args[$i]}\n");
+    } elseif ($path === null) {
         $path = $arg;
     }
+}
+
+if (! in_array($format, ['console', 'json', 'sarif'], true)) {
+    fwrite(STDERR, "Error: Unknown format: {$format} (expected one of: console, json, sarif)\n");
+    exit(2);
 }
 
 if ($path === null) {
@@ -119,23 +148,22 @@ if (! $hasApiKey && ! $hasCliAuth) {
     exit(2);
 }
 
+// json and sarif keep stdout for the report alone
+$info = $format === 'console' ? STDOUT : STDERR;
+
 try {
     $auditor = new ClaudeAuditor();
     $mode = $auditor->getMode();
 
     // Show authentication mode
     $modeLabel = $mode === 'api' ? 'API Key' : 'Claude CLI (Max plan)';
-    echo "Authentication: {$modeLabel}\n";
-    echo "Analyzing: {$path}\n\n";
+    fwrite($info, "Authentication: {$modeLabel}\n");
+    fwrite($info, "Analyzing: {$path}\n\n");
 
     $result = $auditor->audit($path);
 
     // Convert to ScanResult for output formatters
-    $scanResult = new ScanResult();
-    foreach ($result->vulnerabilities as $vuln) {
-        $scanResult->addVulnerabilities([$vuln]);
-    }
-    $scanResult->incrementFilesScanned();
+    $scanResult = new ScanResult($result->vulnerabilities, $result->getFilesAnalyzedCount());
 
     $outputContent = match ($format) {
         'json' => (new JsonOutput())->format($scanResult),
@@ -144,15 +172,18 @@ try {
     };
 
     if ($output !== null) {
-        file_put_contents($output, $outputContent);
-        echo "Results written to: {$output}\n";
+        if (@file_put_contents($output, $outputContent) === false) {
+            throw new RuntimeException("Failed to write output to: {$output}");
+        }
+
+        fwrite($info, "Results written to: {$output}\n");
     } else {
         echo $outputContent;
     }
 
     // Token usage summary
     $tokenSummary = $result->tokenTracker->getSummary();
-    echo "\n" . $tokenSummary . "\n";
+    fwrite($info, "\n" . $tokenSummary . "\n");
 
     // Write token usage to file for CI/CD integration
     $tokenFile = $output !== null
@@ -163,7 +194,7 @@ try {
     // Exit code: 1 if vulnerabilities found
     exit(count($result->vulnerabilities) > 0 ? 1 : 0);
 
-} catch (\Exception $e) {
+} catch (Throwable $e) {
     fwrite(STDERR, "Error: " . $e->getMessage() . "\n");
     exit(2);
 }

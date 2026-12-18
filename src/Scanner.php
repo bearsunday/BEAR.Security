@@ -123,6 +123,12 @@ final class Scanner
             throw new RuntimeException(sprintf('Directory not readable: %s', $directory));
         }
 
+        foreach ($this->excludePatterns as $pattern) {
+            if (@preg_match($pattern, '') === false) {
+                throw new RuntimeException(sprintf('Invalid exclude pattern (expected a delimited regex such as "#/vendor/#"): %s', $pattern));
+            }
+        }
+
         $startTime = microtime(true);
         $result = new ScanResult();
 
@@ -159,10 +165,10 @@ final class Scanner
      */
     public function scanFile(string $filePath): array
     {
-        $content = file_get_contents($filePath);
+        $content = @file_get_contents($filePath);
 
         if ($content === false) {
-            return [];
+            throw new RuntimeException(sprintf('Failed to read file: %s', $filePath));
         }
 
         $vulnerabilities = [];
@@ -190,7 +196,7 @@ final class Scanner
 
         // Check exclude patterns
         foreach ($this->excludePatterns as $pattern) {
-            if (preg_match($pattern, $filePath)) {
+            if (preg_match($pattern, $filePath) === 1) {
                 return false;
             }
         }

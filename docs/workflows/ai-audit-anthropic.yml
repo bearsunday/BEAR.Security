@@ -30,18 +30,20 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          vendor/bin/bear.security-audit src \
-            --provider=anthropic \
-            --model=claude-sonnet-4-20250514 \
+          rm -f ai-audit.sarif ai-audit-tokens.txt
+          vendor/bin/bear-security-audit src \
             --format=sarif \
             --output=ai-audit.sarif
 
+      # The audit exits 1 when it finds vulnerabilities; upload the report anyway
       - name: Upload to GitHub Security
+        if: ${{ !cancelled() && hashFiles('ai-audit.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: ai-audit.sarif
 
       - name: Post summary
+        if: ${{ !cancelled() }}
         run: |
           echo "## AI Audit Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

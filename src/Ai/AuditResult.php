@@ -6,6 +6,9 @@ namespace BEAR\Security\Ai;
 
 use BEAR\Security\VulnerabilityInterface;
 
+use function count;
+use function strtoupper;
+
 /**
  * Result of AI-powered security audit
  */
@@ -48,7 +51,7 @@ final class AuditResult
         ];
 
         foreach ($this->vulnerabilities as $vuln) {
-            $severity = $vuln->getSeverity();
+            $severity = strtoupper($vuln->getSeverity());
             if (isset($grouped[$severity])) {
                 $grouped[$severity][] = $vuln;
             }

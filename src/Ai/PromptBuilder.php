@@ -4,21 +4,32 @@ declare(strict_types=1);
 
 namespace BEAR\Security\Ai;
 
+use BEAR\Security\VulnerabilityInterface;
 use RuntimeException;
 
 use function array_filter;
+use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
 use function count;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
 use function glob;
 use function implode;
+use function in_array;
+use function is_array;
 use function is_dir;
+use function is_int;
+use function is_numeric;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function preg_match;
 use function sprintf;
 use function str_replace;
+use function strtolower;
 
 use const GLOB_NOSORT;
 use const JSON_PRETTY_PRINT;
@@ -30,6 +41,13 @@ use const JSON_UNESCAPED_UNICODE;
  */
 final class PromptBuilder
 {
+    private const SEVERITIES = [
+        VulnerabilityInterface::SEVERITY_CRITICAL,
+        VulnerabilityInterface::SEVERITY_HIGH,
+        VulnerabilityInterface::SEVERITY_MEDIUM,
+        VulnerabilityInterface::SEVERITY_LOW,
+    ];
+
     private string $skillPath;
 
     public function __construct(?string $skillPath = null)
@@ -72,7 +90,7 @@ Return ONLY valid JSON in this exact format:
 {
   "scan_result": {
     "files_scanned": 5,
-    "vulnerabilities_found": 10,
+    "vulnerabilities_found": 1,
     "false_positives_avoided": 3
   },
   "vulnerabilities": [
@@ -131,7 +149,11 @@ PROMPT;
     /**
      * Parse AI response JSON
      *
-     * @return array{scan_result: array{files_scanned: int, vulnerabilities_found: int}, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, detection: string, description: string, code?: string}>}
+     * Each severity is returned as a VulnerabilityInterface::SEVERITY_* value.
+     *
+     * @return array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, description: string, code?: string}>}
+     *
+     * @throws RuntimeException When the response is not the requested JSON, or reports vulnerabilities but lists none.
      */
     public function parseResponse(string $response): array
     {
@@ -145,10 +167,62 @@ PROMPT;
         $response = str_replace(["\r\n", "\r"], "\n", $response);
 
         try {
-            /** @var array{scan_result: array{files_scanned: int, vulnerabilities_found: int}, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, detection: string, description: string, code?: string}>} */
-            return json_decode($response, true, 512, JSON_THROW_ON_ERROR);
+            $data = json_decode($response, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
             throw new RuntimeException('Failed to parse AI response as JSON: ' . $e->getMessage());
         }
+
+        $vulnerabilities = is_array($data) ? ($data['vulnerabilities'] ?? null) : null;
+        if (! is_array($data) || ! is_array($vulnerabilities) || ! array_is_list($vulnerabilities)) {
+            throw new RuntimeException('AI response has no "vulnerabilities" list');
+        }
+
+        $data['vulnerabilities'] = array_map($this->validVulnerability(...), $vulnerabilities, array_keys($vulnerabilities));
+
+        // The reported count is written before the list and drifts by a few in real responses; only an empty list contradicts it
+        $reported = $this->reportedCount($data['scan_result'] ?? null);
+        if ($vulnerabilities === [] && $reported > 0) {
+            throw new RuntimeException(sprintf('AI response reports %s vulnerabilities but lists none', $reported));
+        }
+
+        /** @var array{scan_result?: mixed, vulnerabilities: list<array{file: string, line: int, type: string, severity: string, description: string, code?: string}>} $data */
+        return $data;
+    }
+
+    private function reportedCount(mixed $scanResult): float
+    {
+        if (! is_array($scanResult) || ! isset($scanResult['vulnerabilities_found']) || ! is_numeric($scanResult['vulnerabilities_found'])) {
+            return 0.0;
+        }
+
+        return (float) $scanResult['vulnerabilities_found'];
+    }
+
+    /** @return array<mixed> */
+    private function validVulnerability(mixed $vulnerability, int $index): array
+    {
+        if (is_array($vulnerability) && array_key_exists('code', $vulnerability) && $vulnerability['code'] === null) {
+            unset($vulnerability['code']);
+        }
+
+        $severity = is_array($vulnerability) ? ($vulnerability['severity'] ?? null) : null;
+        if (
+            ! is_array($vulnerability)
+            || ! is_string($vulnerability['file'] ?? null)
+            || ! is_int($vulnerability['line'] ?? null)
+            || ! is_string($vulnerability['type'] ?? null)
+            || ! is_string($severity)
+            || ! is_string($vulnerability['description'] ?? null)
+            || ! is_string($vulnerability['code'] ?? '')
+        ) {
+            throw new RuntimeException(sprintf('AI response vulnerability #%d needs string "file", "type", "severity", "description" and integer "line"', $index));
+        }
+
+        $vulnerability['severity'] = strtolower($severity);
+        if (! in_array($vulnerability['severity'], self::SEVERITIES, true)) {
+            throw new RuntimeException(sprintf('AI response vulnerability #%d has unknown severity "%s"', $index, $severity));
+        }
+
+        return $vulnerability;
     }
 }

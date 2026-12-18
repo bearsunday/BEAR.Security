@@ -6,6 +6,7 @@ namespace BEAR\Security\Ai;
 
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RuntimeException;
 use SplFileInfo;
 
 use FilesystemIterator;
@@ -72,10 +73,12 @@ final class FileCollector
                 continue;
             }
 
-            $content = file_get_contents($path);
-            if ($content !== false) {
-                $files[$path] = $content;
+            $content = @file_get_contents($path);
+            if ($content === false) {
+                throw new RuntimeException("Failed to read file: {$path}");
             }
+
+            $files[$path] = $content;
         }
 
         return $files;
