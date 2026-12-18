@@ -94,5 +94,11 @@
                 <directory name="demo/src" />
             </errorLevel>
         </PossiblyFalseReference>
+        <!-- The demo uses PDO, which the library's composer.json rightly does not require -->
+        <MissingExtensionRequirement>
+            <errorLevel type="suppress">
+                <directory name="demo/src" />
+            </errorLevel>
+        </MissingExtensionRequirement>
     </issueHandlers>
 </psalm>
