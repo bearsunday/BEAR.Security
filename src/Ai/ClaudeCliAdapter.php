@@ -17,6 +17,7 @@ use function proc_open;
 use function rewind;
 use function shell_exec;
 use function stream_get_contents;
+use function strlen;
 use function tmpfile;
 use function trim;
 
@@ -64,7 +65,10 @@ final class ClaudeCliAdapter
             throw new RuntimeException('Failed to create temp file for prompt');
         }
 
-        fwrite($stdin, $prompt);
+        if (fwrite($stdin, $prompt) !== strlen($prompt)) {
+            throw new RuntimeException('Failed to write the prompt to a temp file');
+        }
+
         rewind($stdin);
 
         // The prompt carries the audited source, so the CLI gets no tools and no MCP servers

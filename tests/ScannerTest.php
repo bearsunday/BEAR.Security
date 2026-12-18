@@ -282,8 +282,25 @@ class ScannerTest extends TestCase
         };
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('SafeCode.php');
+        $this->expectExceptionMessageMatches('/SafeCode\.php.*missing closing parenthesis/');
 
         (new Scanner([$detector]))->scanFile(__DIR__ . '/Fake/SafeCode.php');
+    }
+
+    public function testFileThatExhaustsTheBacktrackLimitIsStillScanned(): void
+    {
+        $expected = $this->scanner->scanFile(__DIR__ . '/Fake/VulnerableCode.php');
+        $limit = (string) ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '10');
+
+        try {
+            $found = $this->scanner->scanFile(__DIR__ . '/Fake/VulnerableCode.php');
+            $limitAfterScan = ini_get('pcre.backtrack_limit');
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+
+        $this->assertEquals($expected, $found);
+        $this->assertSame('10', $limitAfterScan);
     }
 }

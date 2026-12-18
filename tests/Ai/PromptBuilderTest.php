@@ -33,6 +33,17 @@ class PromptBuilderTest extends TestCase
         $this->assertSame(VulnerabilityInterface::SEVERITY_HIGH, $parsed['vulnerabilities'][0]['severity']);
     }
 
+    public function testReportedCountThatDriftsFromTheListIsAccepted(): void
+    {
+        $parsed = (new PromptBuilder())->parseResponse(json_encode([
+            'scan_result' => ['files_scanned' => 1, 'vulnerabilities_found' => 3],
+            'vulnerabilities' => [self::VULNERABILITY, ['code' => null] + self::VULNERABILITY],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->assertCount(2, $parsed['vulnerabilities']);
+        $this->assertArrayNotHasKey('code', $parsed['vulnerabilities'][1]);
+    }
+
     #[DataProvider('invalidResponses')]
     public function testInvalidResponseIsAnError(string $response, string $message): void
     {
@@ -55,9 +66,9 @@ class PromptBuilderTest extends TestCase
         yield 'line is a string' => [$with(['line' => '28'] + self::VULNERABILITY), 'integer "line"'];
         yield 'type is missing' => [$with(['type' => null] + self::VULNERABILITY), 'vulnerability #0'];
         yield 'severity is unknown' => [$with(['severity' => 'BANANA'] + self::VULNERABILITY), 'unknown severity "BANANA"'];
-        yield 'reported count differs from the list' => [
+        yield 'reports vulnerabilities but lists none' => [
             '{"scan_result":{"files_scanned":0,"vulnerabilities_found":10},"vulnerabilities":[]}',
-            'reports 10 vulnerabilities but lists 0',
+            'reports 10 vulnerabilities but lists none',
         ];
     }
 }

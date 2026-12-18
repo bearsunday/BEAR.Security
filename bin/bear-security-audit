@@ -73,7 +73,7 @@ for ($i = 0; $i < count($args); $i++) {
 
     if ($arg === '--format' || $arg === '--output') {
         $value ??= $args[++$i] ?? '';
-        if ($value === '') {
+        if ($value === '' || ($args[$i] === $value && str_starts_with($value, '-'))) {
             fwrite(STDERR, "Error: Option {$arg} requires a value\n");
             exit(2);
         }

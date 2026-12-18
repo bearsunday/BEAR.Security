@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `bear.security-scan` and `bear-security-audit` accept `--option=value` as well as `--option value`. An unknown `--format` or an option without its value is an error (exit 1 for scan, 2 for audit); an unknown option is reported on stderr and ignored.
-- A scan stops with an error when a file cannot be read, a detector pattern fails, or an `--exclude` pattern is not a valid regex. Exclude a file that cannot be scanned with `--exclude`.
+- A scan stops with an error when a file cannot be read, a detector pattern fails, or an `--exclude` pattern is not a valid regex. Large files that exceed PCRE's backtrack limit are scanned instead of skipped; exclude a file that cannot be scanned with `--exclude`.
 - `bear-security-audit --format json|sarif` writes only the report to stdout; progress and token usage go to stderr. The report has the real `files_scanned` and lowercase severities, so the severity counts and SARIF levels are correct.
-- `bear-security-audit` exits 2 when `--output` cannot be written, a file cannot be read, or the AI response is truncated, malformed, or lists a different number of vulnerabilities than it reports.
+- `bear-security-audit` exits 2 when `--output` cannot be written, a file cannot be read, or the AI response is truncated, malformed, or reports vulnerabilities without listing any.
 - `bear-security-audit` runs the Claude CLI with `--tools ""` and `--strict-mcp-config` in place of `--dangerously-skip-permissions`. Update the Claude CLI if it does not know `--tools`.
 - `SecurityChecklistReport::generate()` reports only the given result when called more than once on one instance.
 

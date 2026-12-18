@@ -156,7 +156,7 @@ function parseArgs(array $args): array
 function optionValue(string $option, string|null $inline, array &$args): string
 {
     $value = $inline ?? array_shift($args);
-    if ($value === null || $value === '') {
+    if ($value === null || $value === '' || ($inline === null && str_starts_with($value, '-'))) {
         fwrite(STDERR, "Error: Option {$option} requires a value.\n");
         exit(1);
     }

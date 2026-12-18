@@ -70,7 +70,19 @@ class CliTest extends TestCase
     {
         $run = $this->runBin(self::SCAN, ['--format=json', '--exclude=#skip#', $this->dir . '/src']);
 
+        $this->assertSame(1, $run['exit']);
         $this->assertSame(1, $this->report($run['stdout'])['summary']['files_scanned']);
+    }
+
+    public function testScanOfCleanCodeExitsZero(): void
+    {
+        file_put_contents($this->dir . '/src/keep.php', '<?php echo "hello";');
+        file_put_contents($this->dir . '/src/skip.php', '<?php echo "hello";');
+
+        $run = $this->runBin(self::SCAN, ['--format=json', $this->dir . '/src']);
+
+        $this->assertSame(0, $run['exit']);
+        $this->assertSame(0, $this->report($run['stdout'])['summary']['total_vulnerabilities']);
     }
 
     public function testScanIgnoresAnUnknownOptionWithAWarning(): void
@@ -78,6 +90,7 @@ class CliTest extends TestCase
         $run = $this->runBin(self::SCAN, ['--bogus', '--format=json', $this->dir . '/src']);
 
         $this->assertStringContainsString('Unknown option ignored: --bogus', $run['stderr']);
+        $this->assertSame(1, $run['exit']);
         $this->assertSame(2, $this->report($run['stdout'])['summary']['files_scanned']);
     }
 
@@ -97,9 +110,11 @@ class CliTest extends TestCase
     {
         yield 'scan: unknown format' => [self::SCAN, ['--format=nosuch'], 1, 'Unknown format: nosuch'];
         yield 'scan: format without a value' => [self::SCAN, ['--format='], 1, '--format requires a value'];
+        yield 'scan: output followed by another option' => [self::SCAN, ['--output', '--quiet'], 1, '--output requires a value'];
         yield 'scan: exclude is not a regex' => [self::SCAN, ['-f', 'json', '--exclude=vendor'], 1, 'Invalid exclude pattern'];
         yield 'audit: unknown format' => [self::AUDIT, ['--format=nosuch'], 2, 'Unknown format: nosuch'];
         yield 'audit: output without a value' => [self::AUDIT, ['--output='], 2, '--output requires a value'];
+        yield 'audit: output followed by another option' => [self::AUDIT, ['--output', '--format=json'], 2, '--output requires a value'];
     }
 
     #[RequiresOperatingSystem('Linux|Darwin')]

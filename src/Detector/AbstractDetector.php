@@ -10,10 +10,15 @@ use RuntimeException;
 
 use function array_slice;
 use function count;
+use function error_clear_last;
+use function error_get_last;
 use function explode;
 use function implode;
+use function ini_get;
+use function ini_set;
 use function max;
 use function min;
+use function preg_last_error;
 use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
@@ -22,6 +27,7 @@ use function substr;
 use function substr_count;
 use function trim;
 
+use const PREG_BACKTRACK_LIMIT_ERROR;
 use const PREG_OFFSET_CAPTURE;
 
 /**
@@ -29,6 +35,9 @@ use const PREG_OFFSET_CAPTURE;
  */
 abstract class AbstractDetector implements DetectorInterface
 {
+    /** Some built-in patterns exhaust PHP's default limit on files of about 55KB and more */
+    private const LARGE_FILE_BACKTRACK_LIMIT = 10_000_000;
+
     /** @var array<string, array{pattern: string, severity: string, description: string, recommendation: string}> */
     protected array $patterns = [];
 
@@ -43,7 +52,12 @@ abstract class AbstractDetector implements DetectorInterface
         $lines = explode("\n", $content);
 
         foreach ($this->patterns as $type => $config) {
-            $matches = $this->findMatches($content, $config['pattern'], $lines);
+            try {
+                $matches = $this->findMatches($content, $config['pattern'], $lines);
+            } catch (RuntimeException $e) {
+                throw new RuntimeException(sprintf('Failed to scan %s: %s', $filePath, $e->getMessage()), 0, $e);
+            }
+
             foreach ($matches as $match) {
                 // Skip if @security-ignore comment is present
                 if ($this->isIgnored($lines, $match['line'], $type)) {
@@ -75,10 +89,21 @@ abstract class AbstractDetector implements DetectorInterface
     protected function findMatches(string $content, string $pattern, array $lines): array
     {
         $matches = [];
+        error_clear_last();
         $result = @preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
 
+        if ($result === false && preg_last_error() === PREG_BACKTRACK_LIMIT_ERROR) {
+            $limit = (string) ini_get('pcre.backtrack_limit');
+            ini_set('pcre.backtrack_limit', (string) self::LARGE_FILE_BACKTRACK_LIMIT);
+            try {
+                $result = @preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
+            } finally {
+                ini_set('pcre.backtrack_limit', $limit);
+            }
+        }
+
         if ($result === false) {
-            throw new RuntimeException(sprintf('Pattern %s failed: %s', $pattern, preg_last_error_msg()));
+            throw new RuntimeException(sprintf('Pattern %s failed: %s', $pattern, error_get_last()['message'] ?? preg_last_error_msg()));
         }
 
         if ($result === 0) {

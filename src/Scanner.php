@@ -168,12 +168,7 @@ final class Scanner
         $vulnerabilities = [];
 
         foreach ($this->detectors as $detector) {
-            try {
-                $found = $detector->scan($filePath, $content);
-            } catch (RuntimeException $e) {
-                throw new RuntimeException(sprintf('Failed to scan %s: %s', $filePath, $e->getMessage()), 0, $e);
-            }
-
+            $found = $detector->scan($filePath, $content);
             foreach ($found as $vulnerability) {
                 $vulnerabilities[] = $vulnerability;
             }
