@@ -92,8 +92,8 @@ abstract class AbstractDetector implements DetectorInterface
         error_clear_last();
         $result = @preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
 
-        if ($result === false && preg_last_error() === PREG_BACKTRACK_LIMIT_ERROR) {
-            $limit = (string) ini_get('pcre.backtrack_limit');
+        $limit = $result === false && preg_last_error() === PREG_BACKTRACK_LIMIT_ERROR ? (string) ini_get('pcre.backtrack_limit') : null;
+        if ($limit !== null && (int) $limit < self::LARGE_FILE_BACKTRACK_LIMIT) {
             ini_set('pcre.backtrack_limit', (string) self::LARGE_FILE_BACKTRACK_LIMIT);
             try {
                 $result = @preg_match_all($pattern, $content, $found, PREG_OFFSET_CAPTURE);
